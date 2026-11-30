@@ -31,8 +31,4 @@
          :extra-deps {io.github.cognitect-labs/test-runner
                       {:git/tag "v0.5.1" :git/sha "dfb30dd"}
                       lambdaisland/kaocha {:mvn/version "1.91.1392"}}}
-  ;; :ddg — the DuckDuckGo web-search connector module (IAddon
-  ;; hive.connectors.ddg). Kept out of :deps so the root artifact does not
-  ;; pull libpython-clj; a host adds this alias or the :local/root itself.
-  :ddg {:extra-deps {io.github.hive-agi/hive-connectors-ddg-search {:local/root "modules/ddg-search"}}}
   :digest {:main-opts ["-m" "hive.connectors.digest.main"]}}}
