@@ -1,0 +1,7 @@
+# Python packages the ddg-search boundary imports. Pinned.
+# Install into a dedicated venv, never the system Python (see README):
+#   uv venv --python 3.12 ~/.local/share/hive-connectors/ddg-venv
+#   uv pip install --python ~/.local/share/hive-connectors/ddg-venv/bin/python \
+#     -r modules/ddg-search/python/requirements.txt
+curl_cffi==0.13.0
+ddgs==9.16.1
