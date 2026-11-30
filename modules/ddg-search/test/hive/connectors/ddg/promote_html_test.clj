@@ -23,6 +23,16 @@
       (is (re-find #"^Transducers are composable" (:snippet (first rows))))
       (is (= "Channels accept a transducer & more." (:snippet (second rows)))))))
 
+(deftest captured-results-page
+  (testing "a real page fetched 2026-11-30 through curl_cffi (Firefox), q=clojure transducers"
+    (let [{:page/keys [kind rows] :as page} (html/parse-page (ts/fixture "results-capture.html"))]
+      (is (m/validate s/ParsedPage page))
+      (is (= :results kind))
+      (is (= 9 (count rows)))
+      (is (= "https://clojure.org/reference/transducers" (:href (first rows))))
+      (is (not-any? #(re-find #"duckduckgo\.com/(l|y\.js)" (:href %)) rows)
+          "every redirect is unwrapped and no ad survives"))))
+
 (deftest anomaly-page
   (let [page (html/parse-page (ts/fixture "anomaly.html"))]
     (is (= {:page/kind :anomaly :page/rows []} page)))
