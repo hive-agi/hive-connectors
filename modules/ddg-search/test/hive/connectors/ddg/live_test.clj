@@ -18,11 +18,15 @@
         gw (python/gateway settings)
         st (python/probe! gw)
         html (port/search (ddg-html/provider gw) (ts/query))
-        yahoo (port/search (ddgs/provider gw "yahoo") (ts/query))]
+        ddgs-answers (into {} (for [b ["yahoo" "brave" "mojeek"]]
+                                [b (port/search (ddgs/provider gw b) (ts/query))]))
+        n #(or (:error %) (count (get-in % [:ok :answer/hits])))]
     (println "python:" st)
-    (println "ddg-html:" (or (:error html) (count (get-in html [:ok :answer/hits]))) (:message html))
-    (println "ddgs:yahoo:" (or (:error yahoo) (count (get-in yahoo [:ok :answer/hits]))))
+    (println "ddg-html:" (n html) (or (:message html) ""))
+    (doseq [[b res] ddgs-answers] (println (str "ddgs:" b ":") (n res) (or (:message res) "")))
     (is (= :ready (:python/state st)))
-    (is (or (seq (get-in html [:ok :answer/hits])) (= :ddg/challenged (:error html))))
-    (is (seq (get-in yahoo [:ok :answer/hits])))
+    (is (or (seq (get-in html [:ok :answer/hits])) (= :ddg/challenged (:error html)))
+        "ddg-html answers results, or reports the challenge")
+    (is (some #(seq (get-in % [:ok :answer/hits])) (vals ddgs-answers))
+        "at least one ddgs backend answers (single engines are intermittent upstream)")
     (python/close! gw)))
