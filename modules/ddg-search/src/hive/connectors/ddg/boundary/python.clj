@@ -133,8 +133,13 @@ def ddgs_text(query, backend, region, timelimit, max_results):
            (.setDaemon true)
            (.setContextClassLoader loader)))))))
 
-(defn- first-line [t]
-  (str (.getSimpleName (class t)) ": " (first (str/split-lines (str (ex-message t))))))
+(defn- first-line
+  "T as one line. A Python error's message is its traceback; its LAST line
+   (\"ValueError: ...\") is the one that says what went wrong."
+  [t]
+  (let [lines (remove str/blank? (str/split-lines (str (ex-message t))))
+        line (if (some-> (first lines) (str/starts-with? "Traceback")) (last lines) (first lines))]
+    (str (.getSimpleName (class t)) ": " (str/trim (str line)))))
 
 (defn- on-python-thread
   "Result of (F) run on the gateway's Python thread, under the GIL when
