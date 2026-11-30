@@ -18,6 +18,7 @@ Protocol-based connectors for [hive-mcp](https://github.com/hive-agi/hive-mcp). 
 | **GitHub** | ✅ Full | Issues, PRs, comments, webhooks via IConnector protocol |
 | **Slack** | ✅ MVP | Send hivemind events to Slack channels via official Java SDK |
 | **Daily digest** | ✅ IAddon | hive-agi activity, posted to Slack once a day with a Markdown copy |
+| **DuckDuckGo search** | ✅ IAddon (module) | Extra `web search` providers (DuckDuckGo HTML, ddgs backends), merged with Firecrawl/SearXNG |
 | Linear | Planned | Task sync and notifications |
 | Notion | Planned | Documentation sync |
 
@@ -382,3 +383,90 @@ Each connector implements:
 ## License
 
 MIT License - see [LICENSE](LICENSE)
+
+## DuckDuckGo search (module `modules/ddg-search`, IAddon `hive.connectors.ddg`)
+
+A connector that adds DuckDuckGo to the host's `web search` as an **extra,
+merged provider**. It is a module of this repo with its own `deps.edn` and its
+own manifest (`META-INF/hive-addons/hive-connectors-ddg.edn`), so it is mounted
+independently of `hive.connectors` and pulls in libpython-clj only where it is
+wanted. CPython runs embedded in the JVM through libpython-clj. There is no
+sidecar process.
+
+**What a search does.** `web search` asks, in parallel, the handler that
+answered it before (Firecrawl/SearXNG when `hive.ingestor-firecrawl` is
+mounted) and the configured DuckDuckGo providers:
+
+- `ddg-html` POSTs once to `https://html.duckduckgo.com/html/` through
+  curl_cffi with Firefox impersonation, because DuckDuckGo rejects by TLS
+  fingerprint. The page is parsed in Clojure.
+- `ddgs:<backend>` is one backend of the `ddgs` library, used for its other
+  engines plus the time and region filters.
+
+Results are de-duplicated by normalised URL: scheme, `www.`, default port,
+fragment, trailing slash and tracking params are ignored. They are ranked by
+how many providers agree, then by best position. Every result lists the
+`providers` that returned it. The answer lists the providers that `answered`
+and the ones that `failed` (`provider`, `reason`, `message`). A provider that
+fails or times out never fails the search.
+
+The seam is `hive-addon.registry.commands/around!` over `web search`, so no
+other addon or the host is modified. If nothing answers `web search` to wrap,
+the addon contributes `search` itself with DuckDuckGo only, and health
+reports `:degraded` with that reason.
+
+**Install.**
+
+1. Put the module on the host classpath: the root alias `:ddg`
+   (`{:local/root "modules/ddg-search"}`), or `io.github.hive-agi/...
+   {:local/root "<checkout>/modules/ddg-search"}` in the host's deps.
+2. Install the Python packages into a dedicated venv. Never install them
+   into the system Python. The versions are pinned in
+   `modules/ddg-search/python/requirements.txt`:
+
+   ```sh
+   uv venv --python 3.12 ~/.local/share/hive-connectors/ddg-venv
+   uv pip install --python ~/.local/share/hive-connectors/ddg-venv/bin/python \
+     -r modules/ddg-search/python/requirements.txt
+   ```
+
+**Python lifecycle.** Python starts on the first search, never when the
+addon mounts. The JVM holds one CPython. If another addon already started it,
+it is reused, and only the venv's `site-packages` is appended to `sys.path`.
+Health reports the interpreter in use (`:python/executable`,
+`:python/reused?`). All Python calls run on one dedicated thread
+(`hive-ddg-python`) under libpython-clj's `with-gil`, each bounded by a
+timeout.
+
+**Config** (`:addons {"hive.connectors.ddg" {...}}`; defaults shown):
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `:ddg/venv` | `~/.local/share/hive-connectors/ddg-venv` | venv whose site-packages is used |
+| `:ddg/python` | `<venv>/bin/python` | interpreter to start if none is running yet |
+| `:ddg/providers` | `["ddg-html" "ddgs:yahoo"]` | `ddg-html`, `ddgs:<brave\|duckduckgo\|grokipedia\|mojeek\|startpage\|wikipedia\|yahoo>` |
+| `:ddg/impersonate` | `"firefox"` | curl_cffi profile (`firefox` and `safari` pass; `chrome` is challenged) |
+| `:ddg/timeout-ms` | `20000` | per-provider bound on one search |
+| `:ddg/min-gap-ms` / `:ddg/max-wait-ms` | `2000` / `4000` | at least 2 s between requests to one site; a request skips instead of waiting longer than 4 s |
+| `:ddg/cooldown-ms` | `600000` | after a DuckDuckGo challenge (HTTP 202 / anomaly page), skip that provider for 10 min |
+
+**Health.** `:ok` once mounted (Python starts lazily). `:degraded` when
+Python, curl_cffi or ddgs is missing (with the reason and the install
+command), while a provider is cooling down after a challenge, or when the
+addon is answering `web search` alone.
+
+**Limits.** DuckDuckGo challenges by TLS fingerprint and, under load, by
+exit IP. A challenged provider is reported as `ddg/challenged` and skipped
+during its cooldown. It is not retried. The `ddgs` duckduckgo backend is
+challenged here, so use `ddg-html` for DuckDuckGo itself. `time_range` and
+`country`/`lang` are honoured by `ddg-html` (`df`, `kl`) and ddgs
+(`timelimit`, `region`). Domain filters are applied after the merge.
+
+**Tests.** In the module: `clojure -M:test` (unit: parser over fixtures,
+merge/dedupe properties, port contracts with stubs). `clojure -M:test:live`
+runs the opt-in live test against real DuckDuckGo.
+
+**Roll back.** Unmount the addon (`hot eject addon=hive.connectors.ddg`,
+or remove it from the host's deps). Shutdown prunes the `web search` branch,
+and `web search` answers exactly as before. The venv can be deleted with
+`rm -rf ~/.local/share/hive-connectors/ddg-venv`.
