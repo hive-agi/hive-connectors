@@ -382,6 +382,7 @@ Each connector implements:
 ## License
 
 MIT License - see [LICENSE](LICENSE)
+
 ## DuckDuckGo search
 
 Moved to its own addon, [hive-web-search](https://github.com/hive-agi/hive-web-search): a composite web searcher (DuckDuckGo HTML, ddgs backends and any registered provider, merged by URL) that fills basic-tools-mcp's searcher port.
