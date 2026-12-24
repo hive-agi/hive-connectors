@@ -1,11 +1,11 @@
 {:paths ["src" "resources"]
- :deps {org.clojure/clojure {:mvn/version "1.12.6"}
+ :deps {org.clojure/clojure {:mvn/version "1.12.8"}
 
         ;; GitHub connector
         org.kohsuke/github-api {:mvn/version "1.330"}
 
         ;; Slack connector
-        com.slack.api/slack-api-client {:mvn/version "1.52.0"}
+        com.slack.api/slack-api-client {:mvn/version "1.61.0"}
 
         ;; JDBC adapter — generic database connectivity
         com.github.seancorfield/next.jdbc {:mvn/version "1.4.72"}
